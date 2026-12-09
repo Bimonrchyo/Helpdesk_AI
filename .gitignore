@@ -1,0 +1,24 @@
+# Environment variables (kunci rahasia - WAJIB diblokir)
+.env
+.env.*
+!.env.example
+
+# Python / Backend
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Node.js / Next.js / Frontend
+node_modules/
+.next/
+out/
+build/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+
+# Catatan pribadi berisi kredensial
+System Design & Architecture.md
