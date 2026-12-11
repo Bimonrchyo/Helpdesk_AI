@@ -1,5 +1,11 @@
+/**
+ * Halaman utama antarmuka chat Peum (asisten layanan pengaduan virtual Kementerian PUPR).
+ * Dibuat sebagai Client Component karena membutuhkan state interaktif untuk mengelola
+ * riwayat percakapan, input pengguna, dan status loading secara real-time di browser.
+ */
 "use client";
 import {useState} from "react";
+import ReactMarkdown from "react-markdown";
 
 type Message = {
   sender: "user" | "ai";
@@ -8,8 +14,11 @@ type Message = {
 
 export default function Home() {
   const [input, setInput] = useState("");
+  // Menyimpan riwayat chat di state lokal; diawali sapaan Peum agar pengguna langsung
+  // memahami konteks layanan dan terdorong menyampaikan keluhannya.
   const [messages, setMessages] = useState<Message[]>([
-    { sender: "ai", text: "Halo! ada kendala atau pertanyaan yang bisa saya bantu?"},  ]);
+    { sender: "ai", text: "Halo! Saya Peum, asisten layanan pengaduan virtual dari Kementerian Pekerjaan Umum dan Perumahan Rakyat (PUPR). Ada kendala infrastruktur atau pertanyaan yang bisa saya bantu hari ini?"},  ]);
+  // Mengunci tombol kirim saat request berlangsung untuk mencegah pengiriman ganda (double submit).
   const [loading, setLoading] = useState(false);
 
   const sendMessage = async (e: React.FormEvent) => {
@@ -17,6 +26,8 @@ export default function Home() {
     if (!input.trim() || loading) return;
 
     const userText = input;
+    // Optimistic UI update: langsung menampilkan pesan pengguna di layar tanpa menunggu
+    // respons server selesai agar aplikasi terasa responsif.
     setMessages((prev) => [...prev, {sender: "user", text: userText}]);
     setInput("");
     setLoading(true);
@@ -33,6 +44,8 @@ export default function Home() {
 
     setMessages((prev) => [...prev, {sender: "ai", text: data.ai_reply}]);
   } catch (err:unknown){
+    // Menampilkan pesan error langsung sebagai bubble chat agar pengguna tetap mendapat umpan balik
+    // yang jelas apabila backend mati atau API Gemini mengalami lonjakan beban (503).
     const errorMsg = err instanceof Error ? err.message : "Terjadi kesalahan jaringan";
     setMessages((prev) => [...prev, { sender: "ai", text:`⚠️ Error: ${errorMsg}`}]);
   } finally {
@@ -57,18 +70,26 @@ return (
               className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
             >
               <div
-                className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${
+                className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
                   msg.sender === "user"
                     ? "bg-blue-600 text-white"
                     : "bg-zinc-800 text-zinc-100"
                 }`}
               >
-                {msg.text}
-              </div>
+                {/* Menggunakan ReactMarkdown khusus balasan AI agar poin bernomor dan teks tebal
+                    terformat rapi tanpa celah keamanan XSS, sedangkan teks user tetap ditampilkan apa adanya. */}
+                {msg.sender === "ai" ?(
+                  <div className="space-y-2 leading-relaxed [&_strong]:font-semibold [&_strong]:text-white [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1">
+                  <ReactMarkdown>{msg.text}</ReactMarkdown>  
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-wrap">{msg.text}</p>
+                )}
+            </div>
             </div>
           ))}
           {loading && (
-            <div className="text-xs italic text-zinc-400">AI sedang mengetik...</div>
+            <div className="text-xs italic text-zinc-400">Peum sedang memproses pesan Anda...</div>
           )}
         </div>
 
