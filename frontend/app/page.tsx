@@ -1,5 +1,5 @@
 /**
- * Halaman utama antarmuka chat Peum (asisten layanan pengaduan virtual Kementerian PUPR).
+ * Halaman utama antarmuka chat Peum (asisten layanan pengaduan virtual Kementerian PU).
  * Dibuat sebagai Client Component karena membutuhkan state interaktif untuk mengelola
  * riwayat percakapan, input pengguna, dan status loading secara real-time di browser.
  */
@@ -17,7 +17,7 @@ export default function Home() {
   // Menyimpan riwayat chat di state lokal; diawali sapaan Peum agar pengguna langsung
   // memahami konteks layanan dan terdorong menyampaikan keluhannya.
   const [messages, setMessages] = useState<Message[]>([
-    { sender: "ai", text: "Halo! Saya Peum, asisten layanan pengaduan virtual dari Kementerian Pekerjaan Umum dan Perumahan Rakyat (PUPR). Ada kendala infrastruktur atau pertanyaan yang bisa saya bantu hari ini?"},  ]);
+    { sender: "ai", text: "Halo! Saya Peum, asisten AI Helpdesk untuk aplikasi internal Kementerian Pekerjaan Umum (PU). Ada kendala login, error, atau pertanyaan seputar aplikasi internal yang bisa kami bantu hari ini?"},  ]);
   // Mengunci tombol kirim saat request berlangsung untuk mencegah pengiriman ganda (double submit).
   const [loading, setLoading] = useState(false);
 
@@ -32,11 +32,23 @@ export default function Home() {
     setInput("");
     setLoading(true);
 
+    const historyPayload = messages
+      .filter((msg) => !msg.text.startsWith("⚠️ Error:"))
+      .slice(-20)
+      .map((msg) => ({
+        role : msg.sender === "ai" ? "model" : "user",
+        text: msg.text,
+      }));
+
     try{
       const res = await fetch("http://127.0.0.1:8000/chat", {
         method: "POST",
         headers: { "Content-Type" : "application/json"},
-        body: JSON.stringify({message: userText}),
+        body: JSON.stringify({
+          message: userText,
+          history: historyPayload,
+          is_authenticated: false,
+        }),
     });
     
     const data = await res.json();
