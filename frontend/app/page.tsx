@@ -11,6 +11,7 @@ type Message = {
   sender: "user" | "ai";
   text: string;
 };
+type ActiveTab = "chat" | "tickets";
 
 export default function Home() {
   const [input, setInput] = useState("");
@@ -20,6 +21,26 @@ export default function Home() {
     { sender: "ai", text: "Halo! Saya Peum, asisten AI Helpdesk untuk aplikasi internal Kementerian Pekerjaan Umum (PU). Ada kendala login, error, atau pertanyaan seputar aplikasi internal yang bisa kami bantu hari ini?"},  ]);
   // Mengunci tombol kirim saat request berlangsung untuk mencegah pengiriman ganda (double submit).
   const [loading, setLoading] = useState(false);
+  const [sessionId, setSessionId] = useState<string>("");
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("chat");
+
+  const ensureSessionId = () => {
+    if (sessionId) return sessionId;
+    const id = crypto.randomUUID();
+    setSessionId(id);
+    return id;
+  };
+
+  const handleToggleAuth = () => {
+      const next = !isAuthenticated;
+      setIsAuthenticated(next);
+      if (next) {
+        ensureSessionId();
+      } else {
+        setActiveTab("chat");
+      }
+    };
 
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +61,8 @@ export default function Home() {
         text: msg.text,
       }));
 
+    const activeSessionId = ensureSessionId();  
+
     try{
       const res = await fetch("http://127.0.0.1:8000/chat", {
         method: "POST",
@@ -47,7 +70,8 @@ export default function Home() {
         body: JSON.stringify({
           message: userText,
           history: historyPayload,
-          is_authenticated: false,
+          session_id: activeSessionId || null,
+          is_authenticated: isAuthenticated,
         }),
     });
     
@@ -68,12 +92,64 @@ export default function Home() {
 return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-zinc-950 p-4 text-zinc-100">
       <div className="flex h-[80vh] w-full max-w-2xl flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-xl">
-        {/* Header */}
-        <div className="border-b border-zinc-800 px-6 py-4">
-          <h1 className="text-lg font-semibold text-white">Helpdesk AI Assistant</h1>
-          <p className="text-xs text-zinc-400">Powered by FastAPI & Gemini</p>
-        </div>
+        {/* Header & Navigasi */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-6 py-4">
+          <div>
+            <h1 className="text-lg font-semibold text-white ">Helpdesk AI Assistant</h1>
+            <p className="text-xs text-zinc-400">
+              Kementerian PU {isAuthenticated ? "Mode Login" : "Mode Guest"}
+            </p>
+          </div>
 
+      <div className="flex items-center gap-2">
+        {isAuthenticated ? (
+          <>
+            <div className="flex rounded-xl border border-zinc-700 bg-zinc-800 p-1 text-xs">
+              <button
+              type="button"
+              onClick= {() => setActiveTab ("chat")}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === "chat"
+                ? "bg-blue-600 text-white"
+                : "text-zinc-300 hover:text-white"
+              }`}
+              >
+                Chat Peum
+              </button>
+              <button
+              type="button"
+              onClick={() => setActiveTab("tickets")}
+              className={`rounded-lg px-3 py-1.5 font-medium transition ${
+                activeTab === "tickets"
+                  ? "bg-blue-600 text-white"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+              >
+                Pantau Ticket
+              </button>
+            </div>
+            <button
+            type="button"
+            onClick={handleToggleAuth}  
+            className="rounded-xl border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white"
+            >
+              Logout
+              </button>
+            </>
+        ) : (
+          <button
+          type="button"
+          onClick={handleToggleAuth}
+          className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-500"
+          >
+            Login
+            </button>
+        )}
+        </div>
+        </div>
+      
+      {activeTab === "chat" ? (
+        <>
         {/* Area Riwayat Chat */}
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
           {messages.map((msg, index) => (
@@ -122,6 +198,20 @@ return (
             Kirim
           </button>
         </form>
+      </>
+    ) : (
+      <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+        <div className="max-w-sm space-y-2 rounded-2xl border border-dashed border-zinc-700 bg-zinc-800/40 p-6">
+          <h2 className="text-base font-semibold text-white">Pantau Tiket</h2>
+          <p className="text-xs leading-relaxed text-zinc-400">
+            Daftar dan progres tiket laporan anda akan tampil disini setelah integrasi Supabase selesai
+          </p>
+          <p className="pt-2 font-mono text-[10px] text-zinc-500">
+            Session ID: {sessionId || "-"}
+          </p>
+        </div>
+      </div>
+    )}
       </div>
     </main>
   );
