@@ -7,6 +7,7 @@ agar API key tetap aman di sisi server dan perilaku AI terkontrol lewat system i
 import asyncio
 import os
 from typing import Literal
+import uuid
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -15,6 +16,7 @@ from google import genai
 from google.genai import types
 from google.genai.errors import APIError
 from pydantic import BaseModel, Field
+from supabase_client import supabase, to_db_sender
 
 # Memuat environment variables (GEMINI_API_KEY, SUPABASE_URL) dari file .env lokal
 # agar kredensial rahasia tidak pernah ditulis langsung (hardcode) di dalam kode.
@@ -159,15 +161,73 @@ def health_check():
         "supabase_url_loaded": bool(os.getenv("SUPABASE_URL")),
     }
 
+def _ensure_session_in_db(session_id: str) -> str:
+    existing = (
+        supabase.table("chat_sessions")
+        .select("id_chat_sessions")
+        .eq("id_chat_sessions", session_id)
+        .limit(1)
+        .execute()
+    )
+    if existing.data:
+        return existing.data[0]["id_chat_sessions"]
+
+    inserted = (
+        supabase.table("chat_sessions")
+        .insert ({
+            "id_chat_sessions" : session_id,
+            "user_id" : None,
+            "channel" : "WEB",
+            "external_contact" : None,
+        })
+        .execute()
+    )
+    if not inserted.data:
+        raise HTTPException(status_code=500, detail="Gagal membuat chat_session di Supabase")
+    return inserted.data[0] ["id_chat_sessions"]
+
+@app.get("/chat/history/{session_id}")
+def get_chat_history(session_id: str):
+    res = (
+        supabase.table("chat_messages")
+        .select("sender, content, created_at")
+        .eq("session_id", session_id)
+        .order("created_at", desc=False)
+        .execute()
+    )
+    return {
+        "session_id" : session_id,
+        "messages" : [
+            {"sender": row["sender"], "text": row["content"]}
+            for row in (res.data or [])
+        ],
+    }
 
 @app.post("/chat")
 async def chat_with_ai(request: ChatRequest):
     try:
+        active_session_id = request.session_id or str(uuid.uuid4())
+        _ensure_session_in_db(active_session_id)
+
         contents = _build_contents(request.history, request.message)
         ai_reply, retries_used = await _generate_with_503_retry(
             contents=contents,
             is_authenticated=request.is_authenticated,
         )
+
+        supabase.table("chat_messages").insert([
+            {
+                "session_id": active_session_id,
+                "sender": to_db_sender("user"),
+                "content": request.message,
+            },
+            {
+                "session_id": active_session_id,
+                "sender": to_db_sender("model"),
+                "content": ai_reply,   
+            },
+        ]).execute()
+
         return {
             "user_message": request.message,
             "ai_reply": ai_reply,
