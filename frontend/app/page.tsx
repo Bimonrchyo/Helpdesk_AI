@@ -4,7 +4,7 @@
  * riwayat percakapan, input pengguna, dan status loading secara real-time di browser.
  */
 "use client";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import ReactMarkdown from "react-markdown";
 
 type Message = {
@@ -12,13 +12,36 @@ type Message = {
   text: string;
 };
 type ActiveTab = "chat" | "tickets";
+type HistoryItem = {
+  sender: "user" | "ai";
+  text: string;
+};
+
+const SESSION_STORAGE_KEY = "peum_session_id";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+const INITIAL_MESSAGES: Message[] = [
+  {
+    sender: "ai",
+    text: "Halo! Saya Peum, asisten AI Helpdesk untuk aplikasi internal Kementerian Pekerjaan Umum (PU). Ada kendala login, error, atau pertanyaan seputar aplikasi internal yang bisa kami bantu hari ini?"
+  },
+];
+
+function readSavedSessionId(): string{
+  if (typeof window === "undefined") return "";
+  return window.localStorage.getItem(SESSION_STORAGE_KEY)?.trim() ?? "";
+}
+
+function writeSavedSessionId(id: string): void{
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(SESSION_STORAGE_KEY, id);
+}
 
 export default function Home() {
   const [input, setInput] = useState("");
   // Menyimpan riwayat chat di state lokal; diawali sapaan Peum agar pengguna langsung
   // memahami konteks layanan dan terdorong menyampaikan keluhannya.
-  const [messages, setMessages] = useState<Message[]>([
-    { sender: "ai", text: "Halo! Saya Peum, asisten AI Helpdesk untuk aplikasi internal Kementerian Pekerjaan Umum (PU). Ada kendala login, error, atau pertanyaan seputar aplikasi internal yang bisa kami bantu hari ini?"},  ]);
+  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);  
   // Mengunci tombol kirim saat request berlangsung untuk mencegah pengiriman ganda (double submit).
   const [loading, setLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string>("");
@@ -26,11 +49,65 @@ export default function Home() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("chat");
 
   const ensureSessionId = () => {
-    if (sessionId) return sessionId;
-    const id = crypto.randomUUID();
-    setSessionId(id);
+    if (sessionId) {
+      writeSavedSessionId(sessionId);
+    return sessionId;
+  }
+
+  const saved = readSavedSessionId();
+  if (saved){
+    writeSavedSessionId(saved);
+    return saved;
+  }
+
+  const id = crypto.randomUUID();
+    writeSavedSessionId(id);
     return id;
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadHistory(){
+      const sid = ensureSessionId();
+      if (!cancelled) {
+        setSessionId(sid);
+      }
+
+      try {
+        const res = await fetch (`${API_BASE_URL}/chat/history/${sid}`);
+      if (!res.ok) return;
+
+      const data: { session_id?: string; messages?: HistoryItem[]} =
+        await res.json();
+      if (cancelled) return;
+
+      const activeSid = data.session_id || sid;
+      writeSavedSessionId(activeSid);
+      setSessionId(activeSid);
+
+      if (Array.isArray(data.messages) && data.messages.length > 0) {
+        const restored: Message[] = data.messages
+          .filter((msg) => msg.sender === "user" || msg.sender === "ai")
+          .map((msg) => ({
+            sender: msg.sender,
+            text: msg.text,
+          }));
+      if (restored.length > 0) {
+        setMessages([...INITIAL_MESSAGES,...restored]);
+          }
+        }
+      } catch {
+        // Biarkan UI tetap tampil normal jika backend belum siap saat mount
+      }
+    }
+
+    loadHistory();
+    return() => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleToggleAuth = () => {
       const next = !isAuthenticated;
@@ -64,7 +141,7 @@ export default function Home() {
     const activeSessionId = ensureSessionId();  
 
     try{
-      const res = await fetch("http://127.0.0.1:8000/chat", {
+      const res = await fetch(`${API_BASE_URL}/chat`, {
         method: "POST",
         headers: { "Content-Type" : "application/json"},
         body: JSON.stringify({
@@ -77,6 +154,12 @@ export default function Home() {
     
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || "Gagal terhubung ke server");
+
+    const serverSessionId = data.session_id || activeSessionId;
+    if (serverSessionId) {
+      writeSavedSessionId(serverSessionId);
+      setSessionId(serverSessionId);
+    }
 
     setMessages((prev) => [...prev, {sender: "ai", text: data.ai_reply}]);
   } catch (err:unknown){
