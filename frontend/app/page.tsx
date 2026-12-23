@@ -17,6 +17,9 @@ type HistoryItem = {
   text: string;
 };
 
+// SIMULASI LOGIN JANGAN LUPA DI DELETE
+const TEST_USER_ID = "07ff0cc1-c398-4955-84f4-0ecd2d3737a2"
+
 const SESSION_STORAGE_KEY = "peum_session_id";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
@@ -149,6 +152,8 @@ export default function Home() {
           history: historyPayload,
           session_id: activeSessionId || null,
           is_authenticated: isAuthenticated,
+           // Jangan lupa di delete ini buat simulasi login
+          user_id: isAuthenticated ? TEST_USER_ID : null,
         }),
     });
     
@@ -266,13 +271,21 @@ return (
 
         {/* Form Input */}
         <form onSubmit={sendMessage} className="flex gap-2 border-t border-zinc-800 p-4">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ketik keluhan atau pertanyaanmu..."
-            className="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm text-white placeholder-zinc-400 focus:border-blue-500 focus:outline-none"
+          <textarea
+          rows= {1}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              // panggil fungsi kirim pesan
+              sendMessage(e);
+            }
+          }}
+          placeholder="Ketik keluhan atau pertanyaanmu..."
+          className="flex-1 resize-none rounded-xl bg-zinc-800 px-4 py-3 text-sm text-white outline-none focus:ring-2 focus:ring-blue-500 max-h-32 overflow-y-auto"
           />
+
           <button
             type="submit"
             disabled={loading}
