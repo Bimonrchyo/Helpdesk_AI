@@ -399,3 +399,25 @@ async def chat_with_ai(request: ChatRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/tickets")
+def list_tickets(user_id: str | None = None, is_authenticated: bool = False):
+    if not is_authenticated or not user_id:
+        return {"tickets": []}
+
+    try:
+        res = (
+            supabase.table("tickets")
+            .select(
+                "id_tickets, ticket_code, session_id, reporter_id, "
+                "issue_category, priority, status, summary, operator_notes, created_at"
+            )
+            .eq("reporter_id", user_id)
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return {"tickets": res.data or []}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
