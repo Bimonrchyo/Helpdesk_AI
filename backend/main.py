@@ -17,6 +17,7 @@ from google.genai import types
 from google.genai.errors import APIError
 from pydantic import BaseModel, Field
 from supabase_client import supabase, to_db_sender
+from telegram_notifier import notify_pic_telegram
 
 # Memuat environment variables (GEMINI_API_KEY, SUPABASE_URL) dari file .env lokal
 # agar kredensial rahasia tidak pernah ditulis langsung (hardcode) di dalam kode.
@@ -387,6 +388,13 @@ async def chat_with_ai(request: ChatRequest):
                 "content": final_reply,   
             },
         ]).execute()
+
+        if is_newly_created and ticket_row:
+            await notify_pic_telegram(
+                ticket_row=ticket_row,
+                user_profile=user_profile,
+                session_id=active_session_id,
+            )
 
         return {
             "user_message": request.message,
