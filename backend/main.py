@@ -165,15 +165,26 @@ async def _generate_with_503_retry(
                 raise HTTPException(status_code=502, detail="Respons AI Kosong.")
             return text, retries_used
         except APIError as exc:
+            status_code = exc.code if isinstance(exc.code, int) else 502
+            if status_code == 429:
+                print(
+                    f"[gemini] 429 API KEY LIMIT (model={MODEL_NAME}): "
+                    f"{exc.message or str(exc)}"
+                )
+
             if _is_503_error(exc) and attempt < MAX_503_RETRIES:
-                retries_used += 1 
-                delay= BASE_RETRY_DELAY_SECONDS * (2**attempt) #1s, 2s, 4s
+                retries_used += 1
+                delay = BASE_RETRY_DELAY_SECONDS * (2**attempt) #1s, 2s, 4s
                 await asyncio.sleep(delay)
                 continue
-            status_code = exc.code if isinstance(exc.code, int) else 502 
+            detail_msg = (
+                "429 API KEY LIMIT: kuota/rate limit Gemini API mencapai batas maksimal."
+                if status_code == 429
+                else f"Gemini API Error: {exc.message or str(exc)}"
+            )
             raise HTTPException(
-                status_code=status_code,
-                detail=f"Gemini API error: {exc.message or str(exc)}",
+                status_code = status_code,
+                detail = detail_msg,
             ) from exc
 
 def _generate_ticket_code() -> str:
@@ -406,6 +417,8 @@ async def chat_with_ai(request: ChatRequest):
     except HTTPException:
         raise
     except Exception as e:
+        if "429" in str(e):
+            print (f"[chat] 429 API KEY LIMIT: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/tickets")
